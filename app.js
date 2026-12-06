@@ -1453,7 +1453,6 @@ function renderSettings(){
   var rowA = document.createElement('div');
   rowA.className = 'set-btns';
   rowA.appendChild(setBtnEl('백업 파일 저장', exportBackup));
-  rowA.appendChild(setBtnEl('복사', copyBackup));
   secB.appendChild(rowA);
 
   var rowB = document.createElement('div');
@@ -1685,19 +1684,6 @@ function exportBackup(){
     toast('백업 파일을 만들었어요', false);
   }catch(e){
     toast('이 화면에서는 파일 저장이 안 돼요', false);
-  }
-}
-function copyBackup(){
-  var snap = snapshotKeys();
-  var text = JSON.stringify({app:'준비앱', version:3, ts:new Date().toISOString(), keys:snap.keys});
-  if (navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(function(){
-      toast('백업 내용을 복사했어요', false);
-    }, function(){
-      toast('복사가 막혀 있어요. 파일 저장을 써 주세요', false);
-    });
-  } else {
-    toast('복사가 막혀 있어요. 파일 저장을 써 주세요', false);
   }
 }
 function snapshotFromFile(o){
