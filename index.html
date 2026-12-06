@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>준비앱</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="pack">
+
+<header class="hd wrap">
+  <div class="hd-top">
+    <div class="hd-l">
+      <span class="kicker">ICN <span>→</span> KIX · 12.08 — 12.11</span>
+      <h1>오사카 준비</h1>
+    </div>
+    <div class="hd-r">
+      <span class="dday" id="dday">D-1</span>
+      <button class="icon-btn" id="setBtn" type="button" aria-label="카테고리 설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.2a7.6 7.6 0 0 0 0-2.4l2-1.5-2-3.4-2.3.9a7.7 7.7 0 0 0-2-1.2L14.7 3H9.3l-.4 2.6a7.7 7.7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7.7 7.7 0 0 0 2 1.2l.4 2.6h5.4l.4-2.6a7.7 7.7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="prog">
+    <div class="pmeta"><b id="pDone">0</b><span>/</span><span id="pTotal">0</span><span>완료</span><em id="pPct">0%</em></div>
+    <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="pFill"></i></div>
+  </div>
+</header>
+
+<div class="nav" id="nav">
+  <div class="wrap">
+    <div class="seg" role="tablist" aria-label="구분">
+      <button type="button" class="on" id="tabPack" role="tab" aria-selected="true">준비물</button>
+      <button type="button" id="tabTodo" role="tab" aria-selected="false">할 일</button>
+    </div>
+    <div class="subs" id="subPack" role="group" aria-label="담을 곳">
+      <button type="button" class="sub on" data-tab="all">전체<b class="n" id="nAll">0</b></button>
+      <button type="button" class="sub" data-tab="cabin">기내<b class="n" id="nCabin">0</b></button>
+      <button type="button" class="sub" data-tab="checked">위탁<b class="n" id="nChecked">0</b></button>
+    </div>
+    <div class="subs" id="subTodo" role="group" aria-label="할 시점" hidden>
+      <button type="button" class="sub" data-g="before">출발 전<b class="n">0</b></button>
+      <button type="button" class="sub" data-g="trip">여행 중<b class="n">0</b></button>
+      <button type="button" class="sub" data-g="back">귀국 전<b class="n">0</b></button>
+      <button type="button" class="sub" data-g="after">귀국 후<b class="n">0</b></button>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="카테고리"></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <button class="addbtn" id="addBtn" type="button"><span class="pl" aria-hidden="true">＋</span><span id="addLabel">준비물 추가</span></button>
+  <div id="list"></div>
+  <div class="empty" id="empty" hidden><p id="emptyMsg">목록이 비었어요.</p><p class="sub" id="emptySub"></p></div>
+</main>
+
+<!-- 준비물 추가/수정 -->
+<div class="scrim" id="pkModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pkTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="pkTitle">준비물 추가</h2></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-body">
+      <label class="fld"><span class="lb">이름</span>
+        <input id="pkName" type="text" maxlength="40" placeholder="예: 여권 원본" enterkeyhint="done" autocomplete="off">
+      </label>
+      <span class="err" id="pkErr">이름을 적어 주세요.</span>
+      <label class="fld"><span class="lb">메모 <em class="opt">선택</em></span>
+        <input id="pkNote" type="text" maxlength="80" placeholder="예: 기내 가방에" enterkeyhint="done" autocomplete="off">
+      </label>
+      <label class="fld"><span class="lb">구매처 <em class="opt">선택</em></span>
+        <input id="pkBuy" type="text" maxlength="30" placeholder="예: 다이소" enterkeyhint="done" autocomplete="off">
+      </label>
+      <div class="fld"><span class="lb">담을 곳</span>
+        <div class="wraps" id="pkBag">
+          <button type="button" class="cbtn" data-bag="cabin">기내</button>
+          <button type="button" class="cbtn" data-bag="checked">위탁</button>
+          <button type="button" class="cbtn" data-bag="both">기내+위탁</button>
+        </div>
+      </div>
+      <div class="fld"><span class="lb">카테고리</span>
+        <div class="wraps" id="pkCat"></div>
+        <div class="wraps" id="pkNewWrap" hidden>
+          <input id="pkNewCat" type="text" maxlength="14" placeholder="새 카테고리 이름" enterkeyhint="done" autocomplete="off">
+        </div>
+      </div>
+      <div class="fld"><span class="lb">수량</span>
+        <div class="stepper">
+          <button type="button" id="pkMinus" aria-label="수량 줄이기">−</button>
+          <span class="v" id="pkQty">1</span>
+          <button type="button" id="pkPlus" aria-label="수량 늘리기">＋</button>
+        </div>
+      </div>
+      <div class="fld"><span class="lb">표시</span>
+        <div class="wraps">
+          <button type="button" class="cbtn" id="pkEss" aria-pressed="false">필수</button>
+          <button type="button" class="cbtn" id="pkDay" aria-pressed="false">당일 챙김</button>
+        </div>
+      </div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" type="button" data-close>취소</button>
+      <button class="btn primary" type="button" id="pkSave">추가</button>
+    </div>
+  </div>
+</div>
+
+<!-- 할 일 추가/수정 -->
+<div class="scrim" id="tdModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tdTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="tdTitle">할 일 추가</h2></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-body">
+      <label class="fld"><span class="lb">할 일</span>
+        <input id="tdName" type="text" maxlength="40" placeholder="예: 여권 사진 찍어두기" enterkeyhint="done" autocomplete="off">
+      </label>
+      <span class="err" id="tdErr">할 일을 적어 주세요.</span>
+      <div class="fld"><span class="lb">날짜 · 시간 <em class="opt">선택</em></span>
+        <div class="dt-row">
+          <input id="tdDate" type="date">
+          <input id="tdTime" type="time">
+        </div>
+      </div>
+      <label class="fld"><span class="lb">메모 <em class="opt">선택</em></span>
+        <input id="tdNote" type="text" maxlength="80" placeholder="예: 12/7 오전에" enterkeyhint="done" autocomplete="off">
+      </label>
+      <div class="fld"><span class="lb">할 시점</span>
+        <div class="wraps" id="tdGroup">
+          <button type="button" class="cbtn on" data-g="before">출발 전</button>
+          <button type="button" class="cbtn" data-g="trip">여행 중</button>
+          <button type="button" class="cbtn" data-g="back">귀국 전</button>
+          <button type="button" class="cbtn" data-g="after">귀국 후</button>
+        </div>
+      </div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" type="button" data-close>취소</button>
+      <button class="btn primary" type="button" id="tdSave">추가</button>
+    </div>
+  </div>
+</div>
+
+<!-- 항목 메뉴 -->
+<div class="scrim" id="moreModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="moreTitle">항목</h2></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-body"><div class="actlist" id="moreBody"></div></div>
+  </div>
+</div>
+
+<!-- 수량 -->
+<div class="scrim" id="qtyModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="qtyTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="qtyTitle">수량</h2><p id="qtyName"></p></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-body" style="padding-bottom:14px">
+      <div class="stepper" style="justify-content:center;padding:10px 0 20px">
+        <button type="button" id="qMinus" aria-label="줄이기">−</button>
+        <span class="v" id="qVal">1</span>
+        <button type="button" id="qPlus" aria-label="늘리기">＋</button>
+      </div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" type="button" data-close>취소</button>
+      <button class="btn primary" type="button" id="qSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 확인 -->
+<div class="scrim" id="cfModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="cfTitle">삭제할까요?</h2><p id="cfBody"></p></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" type="button" data-close>취소</button>
+      <button class="btn danger" type="button" id="cfOk">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 / 카테고리 관리 -->
+<div class="scrim" id="setModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="setTitle">카테고리</h2><p>이름 변경, 삭제, 추가</p></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-body" id="setBody"></div>
+    <div class="m-foot"><button class="btn ghost" type="button" data-close>닫기</button></div>
+  </div>
+</div>
+
+<!-- 카테고리 삭제 시 항목 옮기기 -->
+<div class="scrim" id="cdModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cdTitle">
+    <div class="m-head">
+      <div class="tt"><h2 id="cdTitle">카테고리 삭제</h2><p id="cdBody"></p></div>
+      <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="m-body"><div class="wraps" id="cdTargets" style="padding:4px 0 16px"></div></div>
+    <div class="m-foot">
+      <button class="btn ghost" type="button" data-close>취소</button>
+      <button class="btn danger" type="button" id="cdOk">삭제</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="undoBtn" type="button" hidden>되돌리기</button>
+</div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
