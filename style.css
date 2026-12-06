@@ -307,6 +307,16 @@
   .set-add button{flex:0 0 auto;height:40px;padding:0 14px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12.5px;font-weight:800}
   .set-foot{margin-top:18px;padding-top:6px;border-top:1px solid var(--line-2)}
   .set-foot button{width:100%;height:44px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:800}
+  .set-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-2)}
+  .set-lb{font-size:11px;font-weight:800;letter-spacing:.02em;color:var(--muted)}
+  .set-note{margin:5px 0 0;font-size:11px;font-weight:600;line-height:1.45;color:var(--muted)}
+  .set-btns{display:flex;gap:6px;margin-top:8px}
+  .set-btns button{
+    flex:1 1 0;min-width:0;height:42px;border-radius:10px;
+    border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);
+    font-size:12px;font-weight:800;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .set-btns button:active{background:var(--surface)}
 
   .toast{
     position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:90;

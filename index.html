@@ -194,11 +194,11 @@
 <div class="scrim" id="setModal">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <div class="m-head">
-      <div class="tt"><h2 id="setTitle">카테고리</h2><p>이름 변경, 삭제, 추가</p></div>
+      <div class="tt"><h2 id="setTitle">카테고리</h2><p>이름 변경, 삭제, 추가 · 데이터 백업</p></div>
       <button class="x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
     <div class="m-body" id="setBody"></div>
-    <div class="m-foot"><button class="btn ghost" type="button" data-close>닫기</button></div>
+    <input type="file" id="bakFile" accept="application/json,.json" hidden>    <div class="m-foot"><button class="btn ghost" type="button" data-close>닫기</button></div>
   </div>
 </div>
 

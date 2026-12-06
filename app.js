@@ -4,6 +4,7 @@
 'use strict';
 
 var LS = window.localStorage, SS = window.sessionStorage;
+var MIGRATE_KEY = 'pack_migrated_v3';
 
 /* 기본 데이터(여행 기간·카테고리·준비물·할 일)는 data.js 에 있다. */
 
@@ -100,6 +101,21 @@ function mapCat(c){
   if (has(LEGACY_CAT, c)) return LEGACY_CAT[c];
   return c;
 }
+function catIdSet(){
+  var o = {};
+  getCats().forEach(function(c){ o[c.id] = 1; });
+  return o;
+}
+/* 항목에 저장된 카테고리. 지금 카테고리 id가 먼저고, 예전 id 'bag'(가방)은 'luggage'로 옮긴다.
+   그 밖의 예전 id는 8개 분류로 다시 배치했으므로 무시하고 기본값을 쓴다. */
+function itemCat(e, defCat){
+  if (!e || !has(e,'cat')) return defCat;
+  var v = e.cat;
+  var ids = catIdSet();
+  if (ids[v] || v === 'none') return v;
+  if (v === 'bag' && ids['luggage']) return 'luggage';
+  return defCat;
+}
 function mapG(g){
   if (g === 'trip' || g === 'back' || g === 'after' || g === 'before') return g;
   return 'before';
@@ -141,6 +157,16 @@ function locDone(it, loc){
 function isDoneOf(it){
   return it.bag === 'both' ? (locDone(it,'cabin') && locDone(it,'checked')) : done1(it);
 }
+/* 지금 보고 있는 탭 기준의 완료 여부.
+   기내 탭은 기내 체크, 위탁 탭은 위탁 체크, 전체 탭은 양쪽 모두 체크해야 완료. */
+function rowDone(it){
+  if (it.bag === 'both'){
+    if (state.tab === 'cabin') return locDone(it,'cabin');
+    if (state.tab === 'checked') return locDone(it,'checked');
+    return locDone(it,'cabin') && locDone(it,'checked');
+  }
+  return done1(it);
+}
 function setDone1(it, on){ set('pack_done_' + it.id, on ? '1' : '0'); }
 function setLoc(it, loc, on){ set('pack_done_' + loc + '_' + it.id, on ? '1' : '0'); }
 function tDone(id, from){
@@ -163,8 +189,7 @@ function buildData(){
     if (!e || typeof e !== 'object') e = {};
     /* 예전 카테고리 id는 새 8개 분류로 다시 배치했으므로 무시하고,
        이 앱에서 새로 고른 카테고리만 따른다 */
-    var cat = it.cat;
-    if (has(e,'cat') && !has(LEGACY_CAT, e.cat)) cat = mapCat(e.cat);
+    var cat = itemCat(e, it.cat);
     if (!ok[cat]) cat = 'none';
     var name = (typeof e.name === 'string' && e.name) ? e.name : it.name;
     var note = has(e,'note') ? (typeof e.note === 'string' ? e.note : '') : (it.note || '');
@@ -203,7 +228,7 @@ function getTodos(){
       name:(typeof e.name === 'string' && e.name) ? e.name : t.name,
       note:has(e,'note') ? (typeof e.note === 'string' ? e.note : '') : (t.note || ''),
       g:has(e,'g') ? mapG(e.g) : t.g,
-      dt:has(e,'dt') ? (typeof e.dt === 'string' ? e.dt : '') : '',
+      dt:has(e,'dt') ? (typeof e.dt === 'string' ? e.dt : '') : (t.dt || ''),
       from:t.from || '',
       custom:false,
       skipped:one('pack_t_skip_' + t.id)
@@ -281,8 +306,10 @@ var setModal = $('setModal'), cdModal = $('cdModal');
 var pkModal = $('pkModal'), tdModal = $('tdModal');
 
 /* ---------- modal plumbing ---------- */
+var zTop = 80;
 function openModal(el){
   lastFocus = document.activeElement;
+  el.style.zIndex = String(++zTop);   /* 나중에 연 시트가 위에 오도록 */
   el.classList.add('open');
   document.documentElement.classList.add('lock');
 }
@@ -425,7 +452,7 @@ function tagEl(txt, cls){
 function makeRow(it, catName){
   var both = it.bag === 'both';
   var showBoth = both && state.tab === 'all';
-  var done = isDoneOf(it);
+  var done = rowDone(it);
   var el = document.createElement('div');
   el.className = 'row' + (done ? ' done' : '') + (it.skipped ? ' skiprow' : '');
   el.dataset.id = it.id;
@@ -640,14 +667,14 @@ function renderPack(d){
   var shown = scope.filter(match);
   var skShown = skipScope.filter(match);
 
-  var doneTotal = scope.filter(isDoneOf).length;
+  var doneTotal = scope.filter(rowDone).length;
   paintProgress(doneTotal, scope.length);
 
   listEl.innerHTML = '';
   emptyEl.hidden = true;
 
-  var leftArr = shown.filter(function(it){ return !isDoneOf(it); });
-  var doneArr = shown.filter(isDoneOf);
+  var leftArr = shown.filter(function(it){ return !rowDone(it); });
+  var doneArr = shown.filter(rowDone);
 
   var catOrder = {};
   d.cats.forEach(function(c,i){ catOrder[c.id] = i; });
@@ -708,14 +735,15 @@ function renderPack(d){
 /* ---------- render: todo ---------- */
 function renderTodo(){
   var all = getTodos();
-  var visible = all.filter(function(t){ return !t.skipped; });
   var group = all.filter(function(t){ return t.g === state.todoTab; });
   var scopeLeft = group.filter(function(t){ return !t.skipped && !tDone(t.id, t.from); });
   var scopeDone = group.filter(function(t){ return !t.skipped && tDone(t.id, t.from); });
   var scopeSkip = group.filter(function(t){ return t.skipped; });
 
-  var doneAll = visible.filter(function(t){ return tDone(t.id, t.from); }).length;
-  paintProgress(doneAll, visible.length);
+  /* 진행률은 지금 보고 있는 시점 탭 기준으로 센다(준비물 탭과 같은 규칙). */
+  var liveGroup = group.filter(function(t){ return !t.skipped; }).length;
+  var doneGroup = scopeDone.length;
+  paintProgress(doneGroup, liveGroup);
 
   listEl.innerHTML = '';
   emptyEl.hidden = true;
@@ -736,7 +764,7 @@ function renderTodo(){
     $('emptySub').textContent = '';
   }
 
-  $('live').textContent = '할 일 ' + visible.length + '개 중 ' + doneAll + '개 완료';
+  $('live').textContent = '할 일 ' + liveGroup + '개 중 ' + doneGroup + '개 완료';
 }
 
 function render(){
@@ -1333,9 +1361,11 @@ function openTodoMore(id){
 }
 
 /* ---------- confirm ---------- */
-function confirmSheet(title, body, fn){
+function confirmSheet(title, body, fn, okLabel){
   $('cfTitle').textContent = title;
   $('cfBody').textContent = body;
+  $('cfOk').textContent = okLabel || '삭제';
+  $('cfOk').className = okLabel ? 'btn primary' : 'btn danger';
   state.cfFn = fn;
   openModal(cfModal);
 }
@@ -1406,6 +1436,32 @@ function renderSettings(){
   add.appendChild(inp);
   add.appendChild(btn);
   body.appendChild(add);
+
+  /* 데이터 백업 · 복원 */
+  var secB = document.createElement('div');
+  secB.className = 'set-sec';
+  var lb = document.createElement('div');
+  lb.className = 'set-lb';
+  lb.textContent = '데이터 백업 · 복원';
+  secB.appendChild(lb);
+  var autoAt = autoBackupStamp();
+  var note = document.createElement('p');
+  note.className = 'set-note';
+  note.textContent = autoAt ? ('자동 백업 ' + autoAt + ' · 앱을 고치기 전 상태를 한 번 저장해 둔 것') : '아직 자동 백업이 없어요.';
+  secB.appendChild(note);
+
+  var rowA = document.createElement('div');
+  rowA.className = 'set-btns';
+  rowA.appendChild(setBtnEl('백업 파일 저장', exportBackup));
+  rowA.appendChild(setBtnEl('복사', copyBackup));
+  secB.appendChild(rowA);
+
+  var rowB = document.createElement('div');
+  rowB.className = 'set-btns';
+  rowB.appendChild(setBtnEl('백업 불러오기', function(){ $('bakFile').click(); }));
+  if (autoAt) rowB.appendChild(setBtnEl('자동 백업로 되돌리기', function(){ askRestore(autoBackupKeys(), '자동 백업 ' + autoAt); }));
+  secB.appendChild(rowB);
+  body.appendChild(secB);
 
   var foot = document.createElement('div');
   foot.className = 'set-foot';
@@ -1566,6 +1622,258 @@ function deleteCategory(cid, target){
   setCats(cats);
 }
 
+/* ---------- backup ---------- */
+function snapshotKeys(){
+  var keys = {}, n = 0;
+  for (var i = 0; i < LS.length; i++){
+    var k = LS.key(i);
+    if (!k || k.indexOf('pack_') !== 0) continue;
+    if (k.indexOf('pack_backup') === 0) continue;
+    if (k === MIGRATE_KEY) continue;
+    keys[k] = LS.getItem(k);
+    n++;
+  }
+  return {keys:keys, count:n};
+}
+function ensureAutoBackup(){
+  if (get('pack_backup_v1')) return;
+  var snap = snapshotKeys();
+  if (!snap.count) return;
+  set('pack_backup_v1', JSON.stringify({
+    app:'준비앱', version:3, ts:new Date().toISOString(),
+    note:'자동 백업 · 데이터를 고치기 전 상태', keys:snap.keys
+  }));
+}
+function parseBackup(raw){
+  try{
+    var o = JSON.parse(raw);
+    if (!o || typeof o !== 'object') return null;
+    return (o.keys && typeof o.keys === 'object') ? o : null;
+  }catch(e){ return null; }
+}
+function autoBackup(){ return parseBackup(get('pack_backup_v1') || ''); }
+function autoBackupKeys(){ var o = autoBackup(); return o ? o.keys : null; }
+function autoBackupStamp(){ var o = autoBackup(); return o ? fmtStamp(o.ts) : ''; }
+function fmtStamp(ts){
+  if (!ts) return '';
+  var d = new Date(ts);
+  if (!d || !isFinite(d.getTime())) return '';
+  function p2(n){ return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '.' + p2(d.getMonth()+1) + '.' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+function fileStamp(){
+  var d = new Date();
+  function p2(n){ return (n < 10 ? '0' : '') + n; }
+  return '' + d.getFullYear() + p2(d.getMonth()+1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes());
+}
+function exportBackup(){
+  var snap = snapshotKeys();
+  var text = JSON.stringify({app:'준비앱', version:3, ts:new Date().toISOString(), keys:snap.keys}, null, 2);
+  try{
+    var blob = new Blob([text], {type:'application/json'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '준비앱-백업-' + fileStamp() + '.json';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){
+      try{ URL.revokeObjectURL(url); }catch(e){}
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }, 1500);
+    toast('백업 파일을 만들었어요', false);
+  }catch(e){
+    toast('이 화면에서는 파일 저장이 안 돼요', false);
+  }
+}
+function copyBackup(){
+  var snap = snapshotKeys();
+  var text = JSON.stringify({app:'준비앱', version:3, ts:new Date().toISOString(), keys:snap.keys});
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){
+      toast('백업 내용을 복사했어요', false);
+    }, function(){
+      toast('복사가 막혀 있어요. 파일 저장을 써 주세요', false);
+    });
+  } else {
+    toast('복사가 막혀 있어요. 파일 저장을 써 주세요', false);
+  }
+}
+function snapshotFromFile(o){
+  if (!o || typeof o !== 'object') return null;
+  var src = (o.keys && typeof o.keys === 'object' && !Array.isArray(o.keys)) ? o.keys : o;
+  var keys = {}, n = 0;
+  Object.keys(src).forEach(function(k){
+    if (typeof k !== 'string' || k.indexOf('pack_') !== 0) return;
+    if (k.indexOf('pack_backup') === 0) return;
+    if (typeof src[k] !== 'string') return;
+    keys[k] = src[k];
+    n++;
+  });
+  return n ? keys : null;
+}
+function askRestore(keys, label){
+  if (!keys || !Object.keys(keys).length){ toast('되돌릴 백업이 없어요', false); return; }
+  confirmSheet('백업을 불러올까요?', '「' + label + '」 상태로 바꿔요. 지금 데이터는 자동으로 한 번 더 저장해 둬요.', function(){
+    applySnapshot(keys);
+  }, '불러오기');
+}
+function applySnapshot(keys){
+  var cur = snapshotKeys();
+  if (cur.count){
+    set('pack_backup_last', JSON.stringify({
+      app:'준비앱', version:3, ts:new Date().toISOString(),
+      note:'복원 직전 자동 저장', keys:cur.keys
+    }));
+  }
+  var kill = [];
+  for (var i = 0; i < LS.length; i++){
+    var k = LS.key(i);
+    if (!k || k.indexOf('pack_') !== 0) continue;
+    if (k.indexOf('pack_backup') === 0) continue;
+    kill.push(k);
+  }
+  kill.forEach(function(x){ rem(x); });
+  Object.keys(keys).forEach(function(x){
+    if (x.indexOf('pack_') !== 0) return;
+    if (x.indexOf('pack_backup') === 0) return;
+    set(x, keys[x]);
+  });
+  migrateOnce();
+  closeModal(setModal);
+  if (state.cat !== 'all'){
+    var ids = catIdSet();
+    if (state.cat !== 'none' && !ids[state.cat]) state.cat = 'all';
+  }
+  render();
+  toast('백업을 불러왔어요', false);
+}
+
+/* ---------- migration (한 번만) ---------- */
+var SPLIT_MAP = {
+  /* 예전에 한 항목으로 묶여 있던 것 → 나눠진 항목들 */
+  'clothes':       ['underwear','socks','sleepwear'],
+  'toiletries':    ['shampoo','conditioner','bodywash','showerball'],
+  'skincare':      ['cleansing','skincare-base','sunscreen'],
+  'hair-ties':     ['hair-tie','hair-clip','comb'],
+  'hygiene-extra': ['cotton-swab','feminine','floss'],
+  'towel':         ['towel-main','hygiene-bag'],
+  'glasses-lens':  ['glasses','contacts','eye-drops'],
+  'lip-hand':      ['lipbalm','handcream'],
+  'meds':          ['meds-main','glucose-meter'],
+  'sleep-kit':     ['earplug','neckpillow','eyemask'],
+  'foldbag':       ['shopping-bag'],
+  'wipes':         ['tissue'],
+  'outerwear':     ['outerwear','scarf','sneakers'],
+  /* 이번에 나눈 항목들 */
+  'docs':          ['vouchers'],
+  'insurance':     ['emergency-contacts'],
+  'clinic-receipt':['clinic-prescription'],
+  'charger':       ['multitap'],
+  'tooth':         ['toothpaste'],
+  'blister':       ['foot-patch'],
+  'nametag':       ['luggage-ribbon']
+};
+
+function migrateOnce(){
+  if (get(MIGRATE_KEY) === '1') return;
+  var edits = getEdits();
+  var byId = {};
+  ITEMS.forEach(function(it){ byId[it.id] = it; });
+  var changed = false;
+
+  Object.keys(SPLIT_MAP).forEach(function(src){
+    if (one('pack_del_' + src)) return;   /* 지운 묶음의 상태는 옮기지 않는다 */
+    var e0 = edits[src];
+    if (!e0 || typeof e0 !== 'object') e0 = {};
+    /* 아직 남아 있는 항목의 이름이 예전 묶음 이름('A · B')이면 새 이름으로 바꾼다 */
+    var self = byId[src];
+    if (self && edits[src] && typeof edits[src].name === 'string' && edits[src].name.indexOf('·') >= 0){
+      edits[src].name = self.name;
+      if (self.note) edits[src].note = self.note; else delete edits[src].note;
+      e0 = edits[src];
+      changed = true;
+    }
+    var srcNote = has(e0,'note') ? e0.note : ((byId[src] && byId[src].note) || '');
+    var srcBuy  = has(e0,'buy')  ? e0.buy  : ((byId[src] && byId[src].buy)  || '');
+    SPLIT_MAP[src].forEach(function(cid){
+      var child = byId[cid];
+      if (!child) return;
+      var dv = get('pack_done_' + src);
+      if (dv !== null && get('pack_done_' + cid) === null){ set('pack_done_' + cid, dv); changed = true; }
+      var sv = get('pack_skip_' + src);
+      if (sv !== null && get('pack_skip_' + cid) === null){ set('pack_skip_' + cid, sv); changed = true; }
+      var qv = get('pack_qty_' + src);
+      if (qv !== null && parseInt(qv,10) > 1 && get('pack_qty_' + cid) === null){ set('pack_qty_' + cid, qv); changed = true; }
+      var ev = get('pack_ess_' + src);
+      if (ev !== null && get('pack_ess_' + cid) === null){ set('pack_ess_' + cid, ev); changed = true; }
+      var yv = get('pack_day_' + src);
+      if (yv !== null && get('pack_day_' + cid) === null){ set('pack_day_' + cid, yv); changed = true; }
+      var ce = edits[cid];
+      if (!ce || typeof ce !== 'object') ce = {};
+      var dirty = false;
+      if (srcBuy && !(typeof ce.buy === 'string' && ce.buy) && !(child.buy)){ ce.buy = srcBuy; dirty = true; }
+      if (srcNote && !(typeof ce.note === 'string' && ce.note) && !(child.note)){ ce.note = srcNote; dirty = true; }
+      if (dirty){ edits[cid] = ce; changed = true; }
+    });
+  });
+  if (changed) setEdits(edits);
+
+  /* 예전 카테고리 id 'bag' → 'luggage' 로 정리 */
+  var cats = null;
+  try{ cats = JSON.parse(get('pack_cats_v2') || 'null'); }catch(e){}
+  if (Array.isArray(cats)){
+    var seen = {}, out = [];
+    cats.forEach(function(c){
+      if (!c || typeof c.id !== 'string' || typeof c.name !== 'string' || !c.name) return;
+      var id = (c.id === 'bag') ? 'luggage' : c.id;
+      if (seen[id]) return;
+      seen[id] = 1;
+      out.push({id:id, name:c.name});
+    });
+    if (out.length) setCats(out);
+  }
+  var cs = getCustom(), csChanged = false;
+  cs.forEach(function(c){ if (c.group === 'bag'){ c.group = 'luggage'; csChanged = true; } });
+  if (csChanged) setCustom(cs);
+  var ed2 = getEdits(), edChanged = false;
+  Object.keys(ed2).forEach(function(k){ if (ed2[k] && ed2[k].cat === 'bag'){ ed2[k].cat = 'luggage'; edChanged = true; } });
+  if (edChanged) setEdits(ed2);
+
+  /* 할 일 통합: 방 비우기 → 체크아웃 전 숙소 분실물·방 비우기 확인 */
+  if (one('pack_t_done_room-empty')) set('pack_t_done_room-sweep', '1');
+  if (one('pack_t_skip_room-empty')) set('pack_t_skip_room-sweep', '1');
+  var te = getTEdits();
+  if (has(te, 'room-empty')){ delete te['room-empty']; setTEdits(te); }
+
+  set(MIGRATE_KEY, '1');
+}
+
+function setBtnEl(label, fn){
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.addEventListener('click', fn);
+  return b;
+}
+
+$('bakFile').addEventListener('change', function(e){
+  var f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  var r = new FileReader();
+  r.onload = function(){
+    var o = null;
+    try{ o = JSON.parse(String(r.result)); }catch(err){ o = null; }
+    var keys = o ? snapshotFromFile(o) : null;
+    if (!keys){ toast('준비앱 백업 파일이 아니에요', false); return; }
+    askRestore(keys, f.name);
+  };
+  r.onerror = function(){ toast('파일을 읽지 못했어요', false); };
+  r.readAsText(f);
+});
+
 $('setBtn').addEventListener('click', function(){
   renderSettings();
   openModal(setModal);
@@ -1577,5 +1885,7 @@ window.addEventListener('scroll', function(){
   var on = nav.getBoundingClientRect().top <= 0.5;
   if (on !== nav.classList.contains('stuck')) nav.classList.toggle('stuck', on);
 }, {passive:true});
+ensureAutoBackup();
+migrateOnce();
 render();
 })();
