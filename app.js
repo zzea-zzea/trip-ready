@@ -170,6 +170,14 @@ function catNameOf(id){
   for (var i = 0; i < cs.length; i++){ if (cs[i].id === id) return cs[i].name; }
   return '';
 }
+/* 카테고리 배지 색 — 기본 카테고리는 고정, 새로 만든 카테고리는 id로 정해 늘 같은 색이 나오게 한다. */
+var CAT_TONE = {docs:1, money:2, tech:3, clothes:4, wash:5, med:6, luggage:7, life:8};
+function catTone(id){
+  if (has(CAT_TONE, String(id))) return CAT_TONE[String(id)];
+  var h = 0, s = String(id || '');
+  for (var i = 0; i < s.length; i++){ h = (h * 31 + s.charCodeAt(i)) % 1009; }
+  return (h % 8) + 1;
+}
 function catByName(name, excludeId){
   var n = normName(name);
   var cs = getCats();
@@ -772,7 +780,7 @@ function qStepEl(it){
   return wrap;
 }
 
-function makeRow(it){
+function makeRow(it, catName){
   var both = it.bag === 'both';
   var showBoth = both && state.tab === 'all';
   var done = rowDone(it);
@@ -798,6 +806,8 @@ function makeRow(it){
   nm.className = 'nm';
   nm.textContent = it.name;
   line.appendChild(nm);
+  /* 카테고리 배지 — 할 일 단계 배지와 같은 크기·모양, 색만 카테고리별 (전체 보기에서 그룹 제목을 대신한다) */
+  line.appendChild(tagEl(catName || catNameOf(it.cat) || '미분류', 'cat cc-' + catTone(it.cat)));
   if (essOf(it)) line.appendChild(tagEl('필수', 'ess'));
   if (dayOf(it)) line.appendChild(tagEl('당일', 'day'));
   if (it.skipped) line.appendChild(tagEl('필요 없음', 'skip'));
@@ -986,35 +996,99 @@ function groupHead(label, n){
 }
 
 /* ---------- render: pack ---------- */
+/* 열의 스크롤 자리를 기억했다가 다시 그린 뒤 돌려놓는다 (항목을 체크해도 보던 자리가 유지되게) */
+var colScrollTops = {};
+function rememberColScroll(){
+  var bodies = listEl.querySelectorAll('.col-body[data-col]');
+  for (var i = 0; i < bodies.length; i++){ colScrollTops[bodies[i].dataset.col] = bodies[i].scrollTop; }
+}
+function restoreColScroll(){
+  var bodies = listEl.querySelectorAll('.col-body[data-col]');
+  for (var i = 0; i < bodies.length; i++){
+    var t = colScrollTops[bodies[i].dataset.col];
+    if (t) bodies[i].scrollTop = t;
+  }
+}
+/* 두 열이 화면에 남은 높이를 채우게 한다 (각 열이 그 안에서 따로 스크롤된다) */
+function fitCols(){
+  var cols = listEl.querySelector('.cols');
+  if (!cols) return;
+  var top = cols.getBoundingClientRect().top;
+  if (top < 0) top = 0;
+  var h = Math.round(window.innerHeight - top - 14);
+  if (h < 240) h = 240;
+  cols.style.setProperty('--colh', h + 'px');
+}
+
+/* 한쪽 열: 머리글(이름 + 개수) + 스크롤되는 목록 */
+function packCol(kind, label, arr, catOf, emptyMsg){
+  var col = document.createElement('section');
+  col.className = 'col ' + kind;
+
+  var h = document.createElement('div');
+  h.className = 'col-h';
+  var b = document.createElement('b');
+  b.textContent = label;
+  var n = document.createElement('span');
+  n.className = 'n';
+  n.textContent = arr.length;
+  h.appendChild(b);
+  h.appendChild(n);
+  col.appendChild(h);
+
+  var body = document.createElement('div');
+  body.className = 'col-body';
+  body.dataset.col = kind;
+  body.setAttribute('role', 'group');
+  body.setAttribute('aria-label', label + ' ' + arr.length + '개');
+  if (arr.length){
+    var rows = document.createElement('div');
+    rows.className = 'rows';
+    arr.forEach(function(it){ rows.appendChild(makeRow(it, catOf(it))); });
+    body.appendChild(rows);
+  } else {
+    var p = document.createElement('p');
+    p.className = 'col-empty';
+    p.textContent = emptyMsg;
+    body.appendChild(p);
+  }
+  col.appendChild(body);
+  return col;
+}
+
 function renderPack(d, v){
   var left = v.scope.filter(function(it){ return !rowDone(it); });
   var done = v.scope.filter(rowDone);
+  var catOf = function(it){ return v.catNames[it.cat] || '미분류'; };
 
+  /* 전체: 카테고리 제목 없이 카테고리 순서대로 한 목록 · 배지가 카테고리를 알려 준다 */
+  if (state.cat === 'all' && left.length > 1){
+    var seq = d.cats.map(function(c){ return c.id; });
+    seq.push('none');
+    var ord = {};
+    seq.forEach(function(id, i){ ord[id] = i; });
+    left = left.slice().sort(function(a, b){
+      var oa = has(ord, a.cat) ? ord[a.cat] : 99;
+      var ob = has(ord, b.cat) ? ord[b.cat] : 99;
+      return oa - ob;
+    });
+  }
+
+  rememberColScroll();
   listEl.innerHTML = '';
   emptyEl.hidden = true;
 
-  if (state.cat === 'all'){
-    var seq = d.cats.map(function(c){ return c.id; }).concat(['none']);
-    seq.forEach(function(cid){
-      var arr = left.filter(function(it){ return it.cat === cid; });
-      if (!arr.length) return;
-      var grp = groupHead(v.catNames[cid] || '미분류', arr.length);
-      var rows = document.createElement('div');
-      rows.className = 'rows';
-      arr.forEach(function(it){ rows.appendChild(makeRow(it)); });
-      grp.appendChild(rows);
-      listEl.appendChild(grp);
-    });
-  } else if (left.length){
-    var rows2 = document.createElement('div');
-    rows2.className = 'rows';
-    rows2.style.marginTop = '8px';
-    left.forEach(function(it){ rows2.appendChild(makeRow(it)); });
-    listEl.appendChild(rows2);
+  if (v.scope.length){
+    var cols = document.createElement('div');
+    cols.className = 'cols';
+    cols.appendChild(packCol('open', '미완료', left, catOf, '남은 준비물이 없어요'));
+    cols.appendChild(packCol('done', '완료', done, catOf, '아직 완료한 준비물이 없어요'));
+    listEl.appendChild(cols);
+    fitCols();
+    restoreColScroll();
   }
 
-  if (done.length) listEl.appendChild(makeFold('done', '완료', done.length, done.map(function(it){ return makeRow(it); })));
-  if (v.skShown.length) listEl.appendChild(makeFold('skip', '필요 없음', v.skShown.length, v.skShown.map(function(it){ return makeRow(it); })));
+  if (v.skShown.length) listEl.appendChild(makeFold('skip', '필요 없음', v.skShown.length, v.skShown.map(function(it){ return makeRow(it, catOf(it)); })));
 
   if (!v.scope.length && !v.skShown.length){
     emptyEl.hidden = false;
@@ -2636,6 +2710,15 @@ window.addEventListener('scroll', function(){
   var on = nav.getBoundingClientRect().top <= 0.5;
   if (on !== nav.classList.contains('stuck')) nav.classList.toggle('stuck', on);
 }, {passive:true});
+
+/* 돌리거나 창 크기를 바꾸면 두 열의 높이를 다시 맞춘다 */
+var fitTimer = 0;
+function refit(){
+  if (fitTimer) return;
+  fitTimer = window.requestAnimationFrame(function(){ fitTimer = 0; fitCols(); });
+}
+window.addEventListener('resize', refit);
+window.addEventListener('orientationchange', refit);
 
 ensureAutoBackup();
 migrateOnce();
