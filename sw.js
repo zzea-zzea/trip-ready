@@ -2,7 +2,7 @@
    앱 셸을 처음에 받아 두고, 인터넷이 없어도 다시 열린다.
    새 버전을 배포하면 캐시 이름이 바뀌어 예전 캐시는 activate 에서 지운다. */
 
-var VERSION = 'v4.0.0';
+var VERSION = 'v4.0.1';
 var CACHE = 'trip-ready-' + VERSION;
 var SHELL = [
   './',

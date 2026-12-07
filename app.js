@@ -340,7 +340,7 @@ var state = {
   view:'pack',
   tab:'all',
   cat:'all',
-  todoTab:'before',
+  todoTab:'all',
   pf:{undone:false, ess:false, day:false},
   tf:{undone:false, today:false, overdue:false},
   qPack:'', qTodo:'',
@@ -369,22 +369,17 @@ var undoAction = null;
 var modalScrollY = null;
 var lastY = 0;   /* 팝업을 열기 전에 보던 자리 (팝업 중에는 잠금 때문에 0 이 되므로 따로 기억한다) */
 
-function defaultTodoTab(){
-  var now = new Date();
-  if (now < TRIP_START) return 'before';
-  if (now > TRIP_END) return 'after';
-  var day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  var last = new Date(2026, 11, 11);
-  return day >= last ? 'back' : 'trip';
-}
-
 var savedView = sget('prep_view');
 if (savedView === 'todo' || savedView === 'pack') state.view = savedView;
 var savedTab = sget('prep_tab');
 if (savedTab === 'cabin' || savedTab === 'checked' || savedTab === 'all') state.tab = savedTab;
-var savedTodo = sget('prep_todo_tab');
-if (savedTodo === 'before' || savedTodo === 'trip' || savedTodo === 'back' || savedTodo === 'after') state.todoTab = savedTodo;
-else state.todoTab = defaultTodoTab();
+/* 기본값은 ‘전체’ · 예전에 저장된 단계 값은 새 키라 무시하고 한 번 전체로 시작한다 */
+var savedTodo = sget('prep_todo_tab2');
+if (savedTodo === 'all' || savedTodo === 'before' || savedTodo === 'trip' || savedTodo === 'back' || savedTodo === 'after') state.todoTab = savedTodo;
+function setTodoTab(g){
+  state.todoTab = (g === 'before' || g === 'trip' || g === 'back' || g === 'after') ? g : 'all';
+  sset('prep_todo_tab2', state.todoTab);
+}
 var savedCat = sget('prep_cat');
 if (savedCat) state.cat = savedCat;
 state.qPack = sget('prep_q_pack') || '';
@@ -562,7 +557,7 @@ function packScopeLabel(){
   return p.join(' · ');
 }
 function todoScopeLabel(){
-  var p = [GROUP_NAME[state.todoTab] || '출발 전'];
+  var p = [state.todoTab === 'all' ? '전체' : (GROUP_NAME[state.todoTab] || '전체')];
   if (state.tf.undone) p.push('미완료');
   if (state.tf.today) p.push('오늘');
   if (state.tf.overdue) p.push('기한 초과');
@@ -616,7 +611,7 @@ function paintNav(d, pv){
     var todos = getTodos().filter(function(t){ return !t.skipped; });
     Array.prototype.forEach.call($('subTodo').children, function(b){
       var g = b.dataset.g;
-      var n = todos.filter(function(t){ return t.g === g; }).length;
+      var n = g === 'all' ? todos.length : todos.filter(function(t){ return t.g === g; }).length;
       b.querySelector('.n').textContent = n;
       var on = g === state.todoTab;
       b.classList.toggle('on', on);
@@ -723,7 +718,7 @@ function todayKey(){
 
 function todoView(){
   var all = getTodos();
-  var group = all.filter(function(t){ return t.g === state.todoTab; });
+  var group = state.todoTab === 'all' ? all : all.filter(function(t){ return t.g === state.todoTab; });
   var q = normQ(state.qTodo);
   var hasF = state.tf.undone || state.tf.today || state.tf.overdue;
   var now = Date.now(), tk = todayKey();
@@ -896,19 +891,19 @@ function makeTodoRow(t){
   main.appendChild(line);
 
   var when = fmtDt(t.dt);
-  if (when || t.note){
-    var meta = document.createElement('div');
-    meta.className = 'meta';
-    if (when){
-      var w = document.createElement('span');
-      w.className = 'when';
-      w.textContent = when;
-      meta.appendChild(w);
-      if (t.note) meta.appendChild(document.createTextNode(' · '));
-    }
-    if (t.note) meta.appendChild(document.createTextNode(t.note));
-    main.appendChild(meta);
+  var meta = document.createElement('div');
+  meta.className = 'meta';
+  var g = mapG(t.g);
+  meta.appendChild(tagEl(GROUP_NAME[g] || '출발 전', 'stage g-' + g));
+  if (when){
+    var w = document.createElement('span');
+    w.className = 'when';
+    w.textContent = when;
+    meta.appendChild(w);
+    if (t.note) meta.appendChild(document.createTextNode(' · '));
   }
+  if (t.note) meta.appendChild(document.createTextNode(t.note));
+  main.appendChild(meta);
   el.appendChild(main);
 
   var side = document.createElement('div');
@@ -1056,20 +1051,32 @@ function renderTodo(v){
   listEl.innerHTML = '';
   emptyEl.hidden = true;
 
-  if (dated.length){
-    var rows = document.createElement('div');
-    rows.className = 'rows';
-    rows.style.marginTop = '8px';
-    dated.forEach(function(t){ rows.appendChild(makeTodoRow(t)); });
-    listEl.appendChild(rows);
-  }
-  if (undated.length){
-    var grp = groupHead('날짜 없음', undated.length);
-    var rows2 = document.createElement('div');
-    rows2.className = 'rows';
-    undated.forEach(function(t){ rows2.appendChild(makeTodoRow(t)); });
-    grp.appendChild(rows2);
-    listEl.appendChild(grp);
+  if (state.todoTab === 'all'){
+    /* 전체: 단계별 그룹 제목 없이 하나의 목록 · 날짜·시간 오름차순, 날짜 없는 항목은 뒤 */
+    var seq = dated.concat(undated);
+    if (seq.length){
+      var rowsAll = document.createElement('div');
+      rowsAll.className = 'rows';
+      rowsAll.style.marginTop = '8px';
+      seq.forEach(function(t){ rowsAll.appendChild(makeTodoRow(t)); });
+      listEl.appendChild(rowsAll);
+    }
+  } else {
+    if (dated.length){
+      var rows = document.createElement('div');
+      rows.className = 'rows';
+      rows.style.marginTop = '8px';
+      dated.forEach(function(t){ rows.appendChild(makeTodoRow(t)); });
+      listEl.appendChild(rows);
+    }
+    if (undated.length){
+      var grp = groupHead('날짜 없음', undated.length);
+      var rows2 = document.createElement('div');
+      rows2.className = 'rows';
+      undated.forEach(function(t){ rows2.appendChild(makeTodoRow(t)); });
+      grp.appendChild(rows2);
+      listEl.appendChild(grp);
+    }
   }
 
   if (done.length) listEl.appendChild(makeFold('td_done', '완료', done.length, done.map(function(t){ return makeTodoRow(t); })));
@@ -1254,8 +1261,7 @@ $('subPack').addEventListener('click', function(e){
 $('subTodo').addEventListener('click', function(e){
   var b = e.target.closest('.sub');
   if (!b) return;
-  state.todoTab = b.dataset.g;
-  sset('prep_todo_tab', state.todoTab);
+  setTodoTab(b.dataset.g);
   render();
 });
 chipsEl.addEventListener('click', function(e){
@@ -1514,7 +1520,7 @@ $('tdGroup').addEventListener('click', function(e){
 function openTodoSheet(mode, t){
   state.tdMode = mode;
   state.tdId = t ? t.id : null;
-  state.tdG = t ? mapG(t.g) : state.todoTab;
+  state.tdG = t ? mapG(t.g) : (state.todoTab === 'all' ? 'before' : state.todoTab);
   $('tdTitle').textContent = mode === 'edit' ? '할 일 수정' : '할 일 추가';
   $('tdSave').textContent = mode === 'edit' ? '저장' : '추가';
   $('tdName').value = t ? t.name : '';
@@ -1578,8 +1584,7 @@ $('tdSave').addEventListener('click', function(){
     var arr = getTCustom();
     arr.push({id:'t' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name:name, note:note, g:state.tdG, dt:dt});
     setTCustom(arr);
-    state.todoTab = state.tdG;
-    sset('prep_todo_tab', state.todoTab);
+    if (state.todoTab !== 'all') setTodoTab(state.tdG);
     closeModal(tdModal);
     render();
     toast('추가했어요', false);
@@ -1587,8 +1592,7 @@ $('tdSave').addEventListener('click', function(){
   }
 
   updateTodo(state.tdId, {name:name, note:note, g:state.tdG, dt:dt});
-  state.todoTab = state.tdG;
-  sset('prep_todo_tab', state.todoTab);
+  if (state.todoTab !== 'all') setTodoTab(state.tdG);
   closeModal(tdModal);
   render();
   toast('수정했어요', false);
@@ -1783,8 +1787,7 @@ function buildTodoMenu(t, body){
       {id:'after', name:'귀국 후'}
     ], t.g, function(pick){
       updateTodo(t.id, {g:pick});
-      state.todoTab = pick;
-      sset('prep_todo_tab', pick);
+      if (state.todoTab !== 'all') setTodoTab(pick);
       render();
       toast(GROUP_NAME[pick] + '으로 옮겼어요', false);
     });
@@ -1960,18 +1963,17 @@ function duplicateTodo(t){
   setTCustom(arr);
   set('pack_t_ess_' + id, tEssOf(t) ? '1' : '0');
   closeModal(moreModal);
-  state.todoTab = t.g;
-  sset('prep_todo_tab', t.g);
+  if (state.todoTab !== 'all') setTodoTab(t.g);
   render();
   toast('복제했어요', false);
 }
 
 /* ---------- confirm ---------- */
-function confirmSheet(title, body, fn, okLabel){
+function confirmSheet(title, body, fn, okLabel, danger){
   $('cfTitle').textContent = title;
   $('cfBody').textContent = body;
   $('cfOk').textContent = okLabel || '삭제';
-  $('cfOk').className = okLabel ? 'btn primary' : 'btn danger';
+  $('cfOk').className = (danger || !okLabel) ? 'btn danger' : 'btn primary';
   state.cfFn = fn;
   openModal(cfModal);
 }
@@ -2109,6 +2111,65 @@ function renderSettings(){
   });
   foot.appendChild(rb);
   body.appendChild(foot);
+
+  /* 전체 초기화 — 확인 팝업을 거쳐 처음 상태로 */
+  var foot2 = document.createElement('div');
+  foot2.className = 'set-foot';
+  var rbAll = document.createElement('button');
+  rbAll.type = 'button';
+  rbAll.className = 'danger';
+  rbAll.textContent = '전체 초기화';
+  rbAll.addEventListener('click', askResetAll);
+  foot2.appendChild(rbAll);
+  body.appendChild(foot2);
+}
+
+function askResetAll(){
+  var snap = snapshotKeys();
+  confirmSheet(
+    '전체를 초기화할까요?',
+    '체크·메모·카테고리·직접 추가한 항목까지 모두 지우고 처음 목록으로 돌아가요. 지금 상태는 자동으로 한 번 저장해 두니, 바로 뜨는 ‘되돌리기’로 되살릴 수 있어요.',
+    function(){ resetAll(snap.keys); },
+    '초기화',
+    true
+  );
+}
+
+function resetAll(saved){
+  saved = saved || {};
+  var n = Object.keys(saved).length;
+  if (n){
+    set('pack_backup_reset', JSON.stringify({
+      app:'준비앱', version:4, ts:new Date().toISOString(),
+      note:'전체 초기화 직전 자동 저장', keys:saved
+    }));
+  }
+  function wipe(){
+    var kill = [];
+    for (var i = 0; i < LS.length; i++){
+      var k = LS.key(i);
+      if (!k || k.indexOf('pack_') !== 0) continue;
+      if (k.indexOf('pack_backup') === 0) continue;
+      kill.push(k);
+    }
+    kill.forEach(function(x){ rem(x); });
+  }
+  wipe();
+  state.cat = 'all';
+  sset('prep_cat', 'all');
+  forceTop = true;
+  closeModal(setModal);
+  render();
+  undoAction = function(){
+    if (!n){ render(); return; }
+    wipe();
+    Object.keys(saved).forEach(function(x){
+      if (x.indexOf('pack_') === 0 && x.indexOf('pack_backup') !== 0) set(x, saved[x]);
+    });
+    render();
+    toast('초기화를 되돌렸어요', false);
+  };
+  toast('전체 초기화했어요', true);
 }
 
 function setRow(c, n, locked){

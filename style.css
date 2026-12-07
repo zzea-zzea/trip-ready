@@ -22,6 +22,11 @@
     --warn-soft:#FDECEA;
     --day-bg:#FFF0D6;
     --day-ink:#8A5600;
+    /* 할 일 단계 배지 — 연한 배경 + 같은 계열 진한 글자 */
+    --g-before-bg:#E9EEFF; --g-before-fg:#2F4FB8;
+    --g-trip-bg:#E2F7F0;   --g-trip-fg:#0A6E53;
+    --g-back-bg:#FFF0D6;   --g-back-fg:#8A5600;
+    --g-after-bg:#EFEAFE;  --g-after-fg:#5B3FBF;
     --scrim:rgba(9,15,26,.46);
     --shadow:0 6px 20px rgba(24,44,90,.06);
     /* ⋯ 메뉴 — Soft Outline (라이트) */
@@ -62,6 +67,11 @@
       --warn-soft:#3A1F18;
       --day-bg:#3A2A0E;
       --day-ink:#F1C479;
+      /* 할 일 단계 배지 — 다크에서도 대비 확보 */
+      --g-before-bg:#1B2540; --g-before-fg:#A9BDFF;
+      --g-trip-bg:#123027;   --g-trip-fg:#4FD9AE;
+      --g-back-bg:#3A2A0E;   --g-back-fg:#F1C479;
+      --g-after-bg:#241D3D;  --g-after-fg:#BFA9FF;
       --scrim:rgba(0,0,0,.6);
       --shadow:0 6px 20px rgba(0,0,0,.34);
       /* ⋯ 메뉴 — Soft Outline (다크 · 명암 대비 확보) */
@@ -259,6 +269,12 @@
   .tag.day{background:var(--day-bg);color:var(--day-ink)}
   .tag.skip{background:var(--seg);color:var(--muted)}
   .tag.late{background:var(--warn-soft);color:var(--warn)}
+  /* 할 일 단계 배지 — 크기·모양은 .tag 와 동일, 색만 단계별 */
+  .meta .tag.stage{vertical-align:-3px;margin-right:5px}
+  .tag.g-before{background:var(--g-before-bg);color:var(--g-before-fg)}
+  .tag.g-trip{background:var(--g-trip-bg);color:var(--g-trip-fg)}
+  .tag.g-back{background:var(--g-back-bg);color:var(--g-back-fg)}
+  .tag.g-after{background:var(--g-after-bg);color:var(--g-after-fg)}
   .meta{margin-top:2px;font-size:11.5px;font-weight:600;line-height:1.42;color:var(--memo);overflow-wrap:anywhere;word-break:keep-all}
   .meta .buy{color:var(--warn);font-weight:700}
   .locs{display:flex;gap:6px;margin-top:6px}
@@ -421,6 +437,8 @@
   .set-add button{flex:0 0 auto;height:40px;padding:0 14px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12.5px;font-weight:800}
   .set-foot{margin-top:18px;padding-top:6px;border-top:1px solid var(--line-2)}
   .set-foot button{width:100%;height:44px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:800}
+  .set-foot + .set-foot{margin-top:10px;padding-top:0;border-top:0}
+  .set-foot button.danger{background:var(--warn-soft);border-color:transparent;color:var(--warn)}
   .set-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-2)}
   .set-lb{font-size:11px;font-weight:800;letter-spacing:.02em;color:var(--muted)}
   .set-note{margin:5px 0 0;font-size:11px;font-weight:600;line-height:1.45;color:var(--muted)}
